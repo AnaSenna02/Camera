@@ -1,6 +1,6 @@
-import {CameraMode, CameraType, CameraView, useCameraPermissions,} from "expo-camera";
+import { CameraMode, CameraType, CameraView, useCameraPermissions } from "expo-camera";
 import { useRef, useState } from "react";
-import { Button, Pressable, StyleSheet, Text, View, Image } from "react-native";
+import { Button, Pressable, StyleSheet, Text, View, Image, ScrollView, Modal, TouchableOpacity } from "react-native";
 import AntDesign from "@expo/vector-icons/AntDesign";
 import Feather from "@expo/vector-icons/Feather";
 import FontAwesome6 from "@expo/vector-icons/FontAwesome6";
@@ -9,10 +9,11 @@ export default function App() {
   const [permission, requestPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
   const [uri, setUri] = useState<string | null>(null);
-  const [photos, setPhotos] = useState<string[]>([]); //armazena as fotos tiradas
+  const [photos, setPhotos] = useState<string[]>([]); // Armazena as fotos tiradas
   const [mode, setMode] = useState<CameraMode>("picture");
   const [facing, setFacing] = useState<CameraType>("back");
   const [recording, setRecording] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null); // Estado para foto ampliada
 
   if (!permission) {
     return null;
@@ -22,7 +23,7 @@ export default function App() {
     return (
       <View style={styles.container}>
         <Text style={{ textAlign: "center" }}>
-          We need your permission to use the camera
+          Precisamos da sua permissão para usar a câmera
         </Text>
         <Button onPress={requestPermission} title="Grant permission" />
       </View>
@@ -41,36 +42,12 @@ export default function App() {
     setPhotos((prev) => prev.filter((_, i) => i !== index)); // Remove a foto pelo índice
   };
 
-  const recordVideo = async () => {
-    if (recording) {
-      setRecording(false);
-      ref.current?.stopRecording();
-      return;
-    }
-    setRecording(true);
-    const video = await ref.current?.recordAsync();
-    console.log({ video });
-  };
-
   const toggleMode = () => {
     setMode((prev) => (prev === "picture" ? "video" : "picture"));
   };
 
   const toggleFacing = () => {
     setFacing((prev) => (prev === "back" ? "front" : "back"));
-  };
-
-  const renderPicture = () => {
-    return (
-      <View>
-        <Image
-          source={{ uri }}
-          contentFit="contain"
-          style={{ width: 300, aspectRatio: 1 }}
-        />
-        <Button onPress={() => setUri(null)} title="Take another picture" />
-      </View>
-    );
   };
 
   const renderCamera = () => {
@@ -91,7 +68,7 @@ export default function App() {
               <Feather name="video" size={32} color="white" />
             )}
           </Pressable>
-          <Pressable onPress={mode === "picture" ? takePicture : recordVideo}>
+          <Pressable onPress={takePicture}>
             {({ pressed }) => (
               <View
                 style={[
@@ -101,14 +78,7 @@ export default function App() {
                   },
                 ]}
               >
-                <View
-                  style={[
-                    styles.shutterBtnInner,
-                    {
-                      backgroundColor: mode === "picture" ? "white" : "red",
-                    },
-                  ]}
-                />
+                <View style={styles.shutterBtnInner} />
               </View>
             )}
           </Pressable>
@@ -120,20 +90,45 @@ export default function App() {
     );
   };
 
+  const renderGallery = () => {
+    return (
+      <View style={styles.galleryContainer}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {photos.map((photo, index) => (
+            <View key={index} style={styles.thumbnailContainer}>
+              <TouchableOpacity onPress={() => setSelectedPhoto(photo)}>
+                <Image source={{ uri: photo }} style={styles.thumbnail} />
+              </TouchableOpacity>
+              <Pressable onPress={() => deletePhoto(index)} style={styles.deleteButton}>
+                <Text style={styles.deleteButtonText}>X</Text>
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
-      {/* Galeria de fotos */}
-      <View style={styles.gallery}>
-        {photos.map((photo, index) => (
-          <View key={index} style={styles.thumbnailContainer}>
-            <Image source={{ uri: photo }} style={styles.thumbnail} />
-            <Pressable onPress={() => deletePhoto(index)} style={styles.deleteButton}>
-              <Text style={styles.deleteButtonText}>X</Text>
+      {renderCamera()}
+      {renderGallery()}
+
+      {/* Modal para exibir a foto ampliada */}
+      {selectedPhoto && (
+        <Modal
+          visible={true}
+          transparent={true}
+          onRequestClose={() => setSelectedPhoto(null)}
+        >
+          <View style={styles.modalContainer}>
+            <Image source={{ uri: selectedPhoto }} style={styles.fullscreenImage} />
+            <Pressable onPress={() => setSelectedPhoto(null)} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>Fechar</Text>
             </Pressable>
           </View>
-        ))}
-      </View>
-      {uri ? renderPicture() : renderCamera()}
+        </Modal>
+      )}
     </View>
   );
 }
@@ -141,9 +136,8 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: "#000",
+    justifyContent: "flex-end",
   },
   camera: {
     flex: 1,
@@ -173,20 +167,19 @@ const styles = StyleSheet.create({
     width: 70,
     height: 70,
     borderRadius: 50,
+    backgroundColor: "white",
   },
-  gallery: {
-    position: "absolute",
-    top: 20,
-    left: 10,
-    flexDirection: "row",
+  galleryContainer: {
+    backgroundColor: "#000",
+    paddingVertical: 10,
   },
   thumbnailContainer: {
     marginHorizontal: 5,
     position: "relative",
   },
   thumbnail: {
-    width: 50,
-    height: 50,
+    width: 60,
+    height: 60,
     borderRadius: 5,
   },
   deleteButton: {
@@ -200,6 +193,28 @@ const styles = StyleSheet.create({
   deleteButtonText: {
     color: "white",
     fontSize: 12,
+    fontWeight: "bold",
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.9)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fullscreenImage: {
+    width: "90%",
+    height: "70%",
+    resizeMode: "contain",
+  },
+  closeButton: {
+    marginTop: 20,
+    backgroundColor: "red",
+    padding: 10,
+    borderRadius: 5,
+  },
+  closeButtonText: {
+    color: "white",
+    fontSize: 16,
     fontWeight: "bold",
   },
 });
